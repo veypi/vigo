@@ -10,6 +10,7 @@ package ufs
 import (
 	"bufio"
 	"bytes"
+	"io"
 	"io/fs"
 	"path"
 	"regexp"
@@ -65,6 +66,26 @@ var skipDirs = map[string]bool{
 	".output":          true,
 }
 
+// 走查与读取护栏（防止超大目录树/超大文件把内存吃光）：
+//
+//   - searchMaxFiles：walk 收集的文件数上限（超出即停止走查）。
+//   - searchDefaultDepth：未显式指定深度时的递归上限。
+//   - grepReadLimit：单文件整读上限（超过则嗅探文本并流式按行扫描）。
+//   - grepSniffBytes：大文件文本嗅探字节数。
+//
+// 内存事故复盘（2026-11-28，plusco 设备 aic-pod 被整机 OOM 杀掉，自身堆 8.2GB）：
+// grep 模式原先对每个候选文件 fs.ReadFile 整读，且二进制判定排在读完之后——
+// 于是一台 179GB / 164 万文件的机器上，单个 4GB 的 /swapfile 就能申请 4GB 堆；
+// 堆目标随之棘轮到 8GB 量级且不回落（byte slice 几乎无指针，GC 扫描近乎 O(1)，
+// 所以 CPU 不涨、也不报错，表现为"静默卡死"）。现改为：整读上限 8MB（与
+// fsx/vcore 的 streamThreshold 同口径），超限走流式；二进制判定挪到读取之前。
+var (
+	searchMaxFiles     = 20000
+	searchDefaultDepth = 32
+	grepReadLimit      = 8 << 20 // 8MB，与 fsx streamThreshold 一致
+	grepSniffBytes     = 512     // 与 fsx 文本嗅探一致
+)
+
 // Search walks the filesystem from searchPath and returns matching files or content.
 // When pattern is empty, it performs a glob file-name search (returns file-level results).
 // When pattern is non-empty, files are first filtered by glob, then each line is matched
@@ -73,17 +94,26 @@ var skipDirs = map[string]bool{
 // Hidden entries (starting with ".") are always skipped. In grep mode, known cache
 // directories and binary files are also skipped.
 //
+// 走查深度上限 searchDefaultDepth、候选文件数上限 searchMaxFiles、单文件读取上限
+// grepReadLimit（超出走流式）——三者都是内存护栏，不改变命中语义：命中内容仍按
+// 原规则返回（limit 截断口径不变）。
+//
 // Results are sorted by modification time descending. In grep mode, within the same file
 // results are sorted by line number ascending.
 func Search(fsys fs.FS, searchPath, glob, pattern string, limit int, ignoreCase bool) ([]SearchMatch, error) {
-	return SearchDepth(fsys, searchPath, glob, pattern, limit, ignoreCase, 0)
+	return SearchDepth(fsys, searchPath, glob, pattern, limit, ignoreCase, searchDefaultDepth)
 }
 
 // SearchDepth prunes directories before reading them; direct files are depth 1.
+// maxDepth ≤ 0 时取 searchDefaultDepth（不再表示"不限深度"——全盘 walk 会把
+// 候选列表与耗时一起放大到不可控）。
 func SearchDepth(fsys fs.FS, searchPath, glob, pattern string, limit int, ignoreCase bool, maxDepth int) ([]SearchMatch, error) {
 	searchPath, err := validatePath(searchPath, "search")
 	if err != nil {
 		return nil, err
+	}
+	if maxDepth <= 0 {
+		maxDepth = searchDefaultDepth
 	}
 
 	if limit <= 0 {
@@ -123,7 +153,7 @@ func SearchDepth(fsys fs.FS, searchPath, glob, pattern string, limit int, ignore
 			return nil
 		}
 		if d.IsDir() {
-			if maxDepth > 0 && p != searchPath && strings.Count(relPath(searchPath, p), "/")+1 >= maxDepth {
+			if p != searchPath && strings.Count(relPath(searchPath, p), "/")+1 >= maxDepth {
 				return fs.SkipDir
 			}
 			if isGrep && skipDirs[d.Name()] {
@@ -144,6 +174,10 @@ func SearchDepth(fsys fs.FS, searchPath, glob, pattern string, limit int, ignore
 			size:    info.Size(),
 			modTime: info.ModTime().Unix(),
 		})
+		// 候选文件数护栏：超大目录树不再把候选列表吃光（超出即停止走查）。
+		if len(files) >= searchMaxFiles {
+			return fs.SkipAll
+		}
 		return nil
 	})
 	if err != nil {
@@ -207,17 +241,31 @@ type grepResult struct {
 }
 
 // grepFile reads a file line by line and returns regex matches.
+//
+// 读取上限：≤ grepReadLimit 整读；超限走流式（先嗅探文本再按行扫）——整读会把
+// 堆顶到文件量级（见文件头护栏说明）。
 func grepFile(fsys fs.FS, filePath string, re *regexp.Regexp) ([]grepResult, error) {
-	data, err := fs.ReadFile(fsys, filePath)
+	info, err := fs.Stat(fsys, filePath)
 	if err != nil {
 		return nil, err
 	}
-	if isBinary(data) {
-		return nil, nil
+	if info.Size() <= int64(grepReadLimit) {
+		data, err := fs.ReadFile(fsys, filePath)
+		if err != nil {
+			return nil, err
+		}
+		if isBinary(data) {
+			return nil, nil
+		}
+		return grepLines(bytes.NewReader(data), re)
 	}
+	return grepFileStream(fsys, filePath, re)
+}
 
+// grepLines 逐行匹配（整读与流式两条路径的共用实现）。
+func grepLines(r io.Reader, re *regexp.Regexp) ([]grepResult, error) {
 	var results []grepResult
-	scanner := bufio.NewScanner(bytes.NewReader(data))
+	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024) // max 1MB per line
 	lineNum := 0
 	for scanner.Scan() {
@@ -237,6 +285,28 @@ func grepFile(fsys fs.FS, filePath string, re *regexp.Regexp) ([]grepResult, err
 		return results, err
 	}
 	return results, nil
+}
+
+// grepFileStream 扫描大文件：先嗅探前 grepSniffBytes 判文本，是文本才流式按行扫。
+// 二进制判定排在读取之前——否则大二进制文件（git pack / mysql binlog / swapfile）
+// 会被整读进内存再丢掉。
+func grepFileStream(fsys fs.FS, filePath string, re *regexp.Regexp) ([]grepResult, error) {
+	f, err := fsys.Open(filePath)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	head := make([]byte, grepSniffBytes)
+	n, err := io.ReadFull(f, head)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return nil, err
+	}
+	head = head[:n]
+	if isBinary(head) {
+		return nil, nil
+	}
+	// head 之后接文件剩余部分；行号与整读路径一致（自文件第 1 行起算）。
+	return grepLines(io.MultiReader(bytes.NewReader(head), f), re)
 }
 
 // isBinary checks if data appears to be binary by looking for null bytes
