@@ -3,6 +3,20 @@
 版本以 git tag（`vX.Y.Z`）为准，遵循 SemVer。本文只记录已完成变更，未来计划写入
 [docs/development/todo.md](docs/development/todo.md)。v0.8.2 之前的历史见 git 记录。
 
+## 0.8.4 — 2026-11-30
+
+- **ufs.Search 内存护栏（2026-11-28 plusco 设备 pod OOM 复盘后的收口）**：grep 模式原先对每个
+  候选文件整读、二进制判定又排在读完之后——一台 179GB / 164 万文件的机器上，单个 4GB swapfile
+  就能申请 4GB 堆；堆目标棘轮后不回落（byte slice 近无指针，GC 扫描近乎 O(1)，表现为"静默卡死"）。
+  现改为：整读上限 `grepReadLimit` 8MB（与 fsx/vcore 的 streamThreshold 同口径），超限走
+  `grepFileStream`（先嗅探前 512 字节判文本，是文本才流式按行扫），二进制判定挪到整读之前；
+  走查加两条帽——`searchMaxFiles` 20000（超出 `fs.SkipAll` 停止走查）、`searchDefaultDepth` 32
+  （`SearchDepth` 的 `maxDepth ≤ 0` 取此值，**不再表示"不限深度"**——全盘 walk 会把候选列表与
+  耗时一起放大到不可控）。三者都是内存护栏，不改变命中语义（limit 截断口径不变）。
+  实测：本机 2GB 目录堆峰值 2150MB → 3.7MB；plusco 真机 4GB swapfile → 0.0MB；1.73GB mysql
+  .ibd → 1.2MB；/tmp 真实目录（含 500MB 级 pip 缓存）→ 17.9MB / 1.4 秒。新增
+  `contrib/ufs/search_limits_test.go`（流式命中 / 大二进制跳过 / 深度帽 / 文件数帽 4 例）。
+
 ## 0.8.3 — 2026-11-07
 
 - **ufs 内容哈希条件写入（`X-FS-Expected-Hash`）**：`FS` 增加可选接口 `ContentHashWriter`
