@@ -83,14 +83,20 @@ func resolvePath(x *vigo.X, op string, pf PathFunc) (string, error) {
 
 // writePathError writes a JSON error response for path validation failures.
 func writePathError(x *vigo.X, err error) {
+	// 这个响应器只处理路径解析/校验；未分类错误按固定 400 返回，
+	// 不把文件系统原文暴露给调用方。
 	code := 400
-	msg := err.Error()
-	if e, ok := err.(*vigo.Error); ok {
+	msg := vigo.ErrBadRequest.Message
+	var e *vigo.Error
+	if errors.As(err, &e) {
 		code = e.Code
+		msg = e.Message
 		if code > 999 {
 			code, _ = strconv.Atoi(strconv.Itoa(code)[:3])
 		}
-		msg = e.Message
+	}
+	if code >= 500 {
+		logv.Error().Err(err).Str("method", x.Request.Method).Str("path", x.Request.URL.Path).Msg("ufs: request failed")
 	}
 	x.Header().Set("Content-Type", "application/json; charset=utf-8")
 	x.WriteHeader(code)
