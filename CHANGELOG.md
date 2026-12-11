@@ -3,6 +3,10 @@
 版本以 git tag（`vX.Y.Z`）为准，遵循 SemVer。本文只记录已完成变更，未来计划写入
 [docs/development/todo.md](docs/development/todo.md)。v0.8.2 之前的历史见 git 记录。
 
+## 0.8.5 — 2026-12-11
+
+- **公开错误文案与内部原因分离**：`Error.Message` 只承载允许公开的内容，`WithError` 保存的内部 cause 仅进入日志和 `Unwrap` 错误链；删除 `Error.Public()` 及按 4xx/5xx 推断公开策略。普通 JSON、OpenAI/Anthropic 与 UFS 响应器只输出 `Message`，业务需要公开说明时显式使用 `WithString` / `WithMessage`，未分类错误固定 500 并记录内部原因，避免 SQL、驱动错误和内部标识泄露。
+
 ## 0.8.4 — 2026-11-30
 
 - **ufs.Search 内存护栏（2026-11-28 plusco 设备 pod OOM 复盘后的收口）**：grep 模式原先对每个
