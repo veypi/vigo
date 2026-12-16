@@ -101,6 +101,15 @@ func LoadCfg(path string, cfg any) []ConfigIssue {
 	return append(issues, loadConfigFile(path, cfg)...)
 }
 
+// ApplyCfg overlays a configuration file onto cfg without resetting defaults:
+// only fields present in the file are changed. Use it for layered configuration
+// (defaults → base file → overlay file → env → CLI), e.g. a global file plus a
+// per-server file whose same-named keys win. LoadCfg, in contrast, fills
+// defaults first and therefore cannot be used for a second layer.
+func ApplyCfg(path string, cfg any) []ConfigIssue {
+	return loadConfigFile(path, cfg)
+}
+
 func loadConfigFile(path string, cfg any) []ConfigIssue {
 	if path == "" {
 		return nil
