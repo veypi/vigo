@@ -44,7 +44,7 @@ Vigo 是一个偏后端基础设施的 Go Web 框架，核心目标不是提供�
 - `auth`: 权限抽象
 - `common`: 通用 JSON/静态资源处理
 - `config`: DB/Redis/Key 配置
-- `ufs`: 文件系统抽象
+- `static`: 标准 `fs.FS` 静态资源服务（只读，`vigo/static`）
 - `limiter` / `cache` / `cors` / `proxy`: 常见 HTTP 能力补充
 
 ### 2.3 显式执行流

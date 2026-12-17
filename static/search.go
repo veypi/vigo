@@ -5,7 +5,7 @@
 // Distributed under terms of the MIT license.
 //
 
-package ufs
+package static
 
 import (
 	"bufio"
@@ -17,6 +17,19 @@ import (
 	"sort"
 	"strings"
 )
+
+// SearchMatch describes a file or content match from a search operation.
+// When pattern is empty (glob-only search), LineNum/Line/Column are zero values.
+// When pattern is set (grep search), IsDir is always false.
+type SearchMatch struct {
+	Path    string `json:"path"`               // relative to search path
+	IsDir   bool   `json:"is_dir"`             // always false for grep results
+	Size    int64  `json:"size"`               // file size (repeated per line in grep)
+	ModTime int64  `json:"mod_time"`           // unix timestamp
+	LineNum int    `json:"line_num,omitempty"` // 1-based line number (grep only)
+	Line    string `json:"line,omitempty"`     // matched line content (grep only)
+	Column  int    `json:"column,omitempty"`   // 1-based byte offset of match start (grep only)
+}
 
 // matchGlob reports whether name matches the glob pattern.
 // It supports ** (matches zero or more path segments), * and ? (single segment only).
@@ -86,7 +99,7 @@ var (
 	grepSniffBytes     = 512     // 与 fsx 文本嗅探一致
 )
 
-// Search walks the filesystem from searchPath and returns matching files or content.
+// Search walks fsys from searchPath and returns matching files or content.
 // When pattern is empty, it performs a glob file-name search (returns file-level results).
 // When pattern is non-empty, files are first filtered by glob, then each line is matched
 // against the regex pattern (returns line-level results, one per match).
@@ -108,8 +121,16 @@ func Search(fsys fs.FS, searchPath, glob, pattern string, limit int, ignoreCase 
 // maxDepth ≤ 0 时取 searchDefaultDepth（不再表示"不限深度"——全盘 walk 会把
 // 候选列表与耗时一起放大到不可控）。
 func SearchDepth(fsys fs.FS, searchPath, glob, pattern string, limit int, ignoreCase bool, maxDepth int) ([]SearchMatch, error) {
-	searchPath, err := validatePath(searchPath, "search")
-	if err != nil {
+	if searchPath == "" {
+		searchPath = "."
+	}
+	if !fs.ValidPath(searchPath) {
+		return nil, &fs.PathError{Op: "search", Path: searchPath, Err: fs.ErrInvalid}
+	}
+	// The root is checked up front: WalkDir would hand a root stat failure to
+	// the walk function, which skips unreadable entries, and a missing or
+	// forbidden search root would silently answer "no matches".
+	if _, err := fs.Stat(fsys, searchPath); err != nil {
 		return nil, err
 	}
 	if maxDepth <= 0 {
@@ -127,6 +148,7 @@ func SearchDepth(fsys fs.FS, searchPath, glob, pattern string, limit int, ignore
 		if ignoreCase {
 			pattern = "(?i)" + pattern
 		}
+		var err error
 		re, err = regexp.Compile(pattern)
 		if err != nil {
 			return nil, err
@@ -141,7 +163,7 @@ func SearchDepth(fsys fs.FS, searchPath, glob, pattern string, limit int, ignore
 	}
 	var files []fileMatch
 
-	err = fs.WalkDir(fsys, searchPath, func(p string, d fs.DirEntry, walkErr error) error {
+	err := fs.WalkDir(fsys, searchPath, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return nil
 		}

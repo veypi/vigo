@@ -6,7 +6,7 @@
 //
 
 // Package doc provides a documentation browser middleware for vigo.
-// It serves an embedded SPA for browsing markdown files via the ufs module.
+// It serves an embedded SPA for browsing markdown files via the static package.
 package doc
 
 import (
@@ -17,8 +17,8 @@ import (
 	"text/template"
 
 	"github.com/veypi/vigo"
-	"github.com/veypi/vigo/contrib/ufs"
 	"github.com/veypi/vigo/logv"
+	"github.com/veypi/vigo/static"
 )
 
 //go:embed index.html
@@ -47,7 +47,7 @@ type DocOptions struct {
 // to a subdirectory (e.g., "docs" for //go:embed docs/*.md).
 //
 // The handler serves an embedded SPA for browser navigation and uses
-// ufs for directory listing, file content, and search.
+// static for directory listing, file content, and search.
 func New(router vigo.Router, docFS fs.FS, prefix string, opts ...*DocOptions) {
 	if prefix != "" && prefix != "." {
 		if sub, err := fs.Sub(docFS, prefix); err == nil {
@@ -77,12 +77,12 @@ func New(router vigo.Router, docFS fs.FS, prefix string, opts ...*DocOptions) {
 
 	guide := execTemplate("guide.md", guideMD, vars())
 
-	handler := ufs.NewHandler(&docFS,
-		ufs.WithSpa("index.html", []byte(indexHTML), vars),
-		ufs.WithMaxDepth(maxDepth),
-		ufs.WithCacheControl(cacheControl),
-		ufs.WithAllowSearch(true),
-	)
+	handler := vigo.MountHandler(router, static.NewHandler(docFS,
+		static.WithSPA("index.html", []byte(indexHTML), vars),
+		static.WithMaxDepth(maxDepth),
+		static.WithCacheControl(cacheControl),
+		static.WithSearch(true),
+	))
 
 	router.Get("/.guide", "使用指南", func(x *vigo.X) {
 		x.Header().Set("Content-Type", "text/markdown; charset=utf-8")
