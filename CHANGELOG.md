@@ -3,7 +3,9 @@
 版本以 git tag（`vX.Y.Z`）为准，遵循 SemVer。本文只记录已完成变更，未来计划写入
 [docs/development/todo.md](docs/development/todo.md)。v0.8.2 之前的历史见 git 记录。
 
-## 未发布
+## v0.9.0 — 2026-12-17
+
+- **删除 `contrib/ufs`（破坏性）**：整个包（11 个文件：FS/File 签名、Local 存储、原子写与条件写、用户文件 HTTP、MultiFS、搜索）已删除，不留 alias 或兼容包装。能力归属：可写持久化文件服务 → `github.com/veypi/vfs`（`vfs.FS` + `vfs.NewHTTPHandler` + `vfs.NewSearcher`）；只读静态资源 → 本仓 `static` 包；路径权限与配额 → 调用方的 FS 装饰层。`contrib/doc` 已改用 `static`。
 
 - **标准 `http.Handler` 路由 adapter**：`vigo.Handler(h)` 把标准 handler 挂进 vigo 路由——经 `X` 写出，`WroteHeader`/`StatusCode` 对 after 中间件保持准确；`X` 新增 `Unwrap()`，`http.ResponseController` 可触达底层 writer 的可选能力。`vigo.MountHandler(router, h)` 让 handler 看到相对 `router.String()` 挂载点的路径（挂载前缀在 `Extend` 之后才确定，按请求剥离，等价于动态的 `http.StripPrefix`）。
 - **新增 `static` 包（只读静态资源）**：输入标准 `fs.FS`，返回标准 `http.Handler`——GET/HEAD/OPTIONS（Range、条件请求）、内容寻址 ETag（零 mtime 文件用内容哈希，可经 `WithETagCache` 按 fs 路径注入）、SPA 回退（`WithSPA`）、目录 JSON 列表（`WithMaxDepth`，默认禁止）、可选搜索（`WithSearch` + `Search`/`SearchDepth`）与只读 `NewMultiFS`（先命中者胜，目录不合并）。路径不做静默归一，非法路径 400；搜索根不存在/无权限返回 404/403，不再静默返回空结果。`contrib/doc` 已改用本包。
