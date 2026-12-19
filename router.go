@@ -301,6 +301,7 @@ func (r *route) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		}
 		x.fcs = fcs
 		x.fcsInfo = infos
+		x.matchedRoute = subR
 		x.routeVars = subR.varsCache
 		x.Next()
 	} else {

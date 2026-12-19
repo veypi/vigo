@@ -89,6 +89,63 @@ func TestMountHandler(t *testing.T) {
 	}
 }
 
+func TestMountHandlerOnlyDerivesPrefixForRootCatchAll(t *testing.T) {
+	for _, tc := range []struct {
+		pattern string
+		target  string
+		want    string
+	}{
+		{"/files/{path}", "/mount/files/a.txt", "/files/a.txt"},
+		{"/assets/{path:*}", "/mount/assets/a/b.txt", "/assets/a/b.txt"},
+	} {
+		var gotPath string
+		inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotPath = r.URL.Path
+			w.WriteHeader(http.StatusOK)
+		})
+		sub := NewRouter()
+		sub.Get(tc.pattern, MountHandler(sub, inner))
+		root := NewRouter()
+		root.Extend("mount", sub)
+		w := httptest.NewRecorder()
+		root.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.target, nil))
+		if w.Code != http.StatusOK || gotPath != tc.want {
+			t.Errorf("GET %s = %d inner path %q, want 200 %q", tc.target, w.Code, gotPath, tc.want)
+		}
+	}
+}
+
+func TestMountHandlerSharedRouter(t *testing.T) {
+	var gotPath string
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		w.WriteHeader(http.StatusOK)
+	})
+
+	sub := NewRouter()
+	sub.Any("/{path:*}", MountHandler(sub, inner))
+	root := NewRouter()
+	root.Extend("first/fs", sub)
+	root.Extend("second/fs", sub)
+	if got := sub.String(); got != "/second/fs" {
+		t.Fatalf("shared router latest mount = %q, want /second/fs", got)
+	}
+
+	for _, tc := range []struct {
+		target string
+		want   string
+	}{
+		{"/first/fs/a.txt", "/a.txt"},
+		{"/second/fs/b.txt", "/b.txt"},
+	} {
+		w := httptest.NewRecorder()
+		root.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.target, nil))
+		if w.Code != http.StatusOK || gotPath != tc.want {
+			t.Errorf("GET %s = %d inner path %q, want 200 %q", tc.target, w.Code, gotPath, tc.want)
+		}
+	}
+}
+
 // TestHandlerAdapterResponseController 标准 handler 通过 X 写出的同时，
 // http.ResponseController 仍能经 Unwrap 触达底层 writer 的可选能力。
 func TestHandlerAdapterResponseController(t *testing.T) {
