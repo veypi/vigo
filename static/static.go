@@ -2,7 +2,7 @@
 // static.go
 // Copyright (C) 2026 veypi <i@veypi.com>
 //
-// Distributed under terms of the MIT license.
+// Distributed under terms of the Apache License 2.0.
 //
 
 // Package static serves read-only static resources from a standard fs.FS:

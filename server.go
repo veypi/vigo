@@ -2,7 +2,7 @@
 // server.go
 // Copyright (C) 2024 veypi <i@veypi.com>
 // 2024-08-06 20:00
-// Distributed under terms of the MIT license.
+// Distributed under terms of the Apache License 2.0.
 //
 
 package vigo

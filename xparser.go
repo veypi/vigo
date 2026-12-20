@@ -2,7 +2,7 @@
 // xparser.go
 // Copyright (C) 2025 veypi <i@veypi.com>
 // 2025-07-09 02:47
-// Distributed under terms of the MIT license.
+// Distributed under terms of the Apache License 2.0.
 //
 
 package vigo

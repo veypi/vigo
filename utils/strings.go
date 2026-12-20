@@ -2,7 +2,7 @@
 // strings.go
 // Copyright (C) 2025 veypi <i@veypi.com>
 // 2025-07-15 15:53
-// Distributed under terms of the MIT license.
+// Distributed under terms of the Apache License 2.0.
 //
 
 package utils
