@@ -2,7 +2,7 @@
 // static.go
 // Copyright (C) 2024 veypi <i@veypi.com>
 // 2024-12-11 15:37
-// Distributed under terms of the Apache License 2.0.
+// Distributed under terms of the MIT license.
 //
 
 package common

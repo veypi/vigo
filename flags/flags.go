@@ -2,7 +2,7 @@
 // flags.go
 // Copyright (C) 2024 veypi <i@veypi.com>
 // 2024-08-12 14:52
-// Distributed under terms of the Apache License 2.0.
+// Distributed under terms of the MIT license.
 //
 
 package flags
