@@ -349,3 +349,16 @@ func Init() error {
     return nil
 }
 ```
+
+## Branching & Release
+
+- `main` is the trunk (stable line); `dev` is the development branch. Day-to-day work happens on `dev`;
+  `main` takes no direct commits.
+- Release flow:
+  1. Get the tests green on `dev` (`go build ./... && go test ./...`)
+  2. Update the CHANGELOG version section and any affected docs
+  3. Commit and push `dev`
+  4. Merge `dev` into `main`
+  5. Tag the release on `main` and publish it (version lives in `x.go`'s `version`)
+  6. Switch back to `dev`
+- Never force-push or delete `main` / `dev`; a published tag is never rewritten.
