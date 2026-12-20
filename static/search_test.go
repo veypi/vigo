@@ -5,7 +5,7 @@
 // Distributed under terms of the MIT license.
 //
 
-package ufs
+package static
 
 import (
 	"io/fs"
@@ -610,22 +610,6 @@ func TestSearchMatchFields(t *testing.T) {
 	if m2.Column != 6 {
 		t.Errorf("Column = %d", m2.Column)
 	}
-}
-
-// =============================================================================
-// Searcher interface satisfaction tests
-// =============================================================================
-
-func TestLocalFSSatisfiesSearcher(t *testing.T) {
-	var _ FS = (*localFS)(nil)
-}
-
-func TestEmbedFSSatisfiesSearcher(t *testing.T) {
-	var _ ReadOnlyFS = (*embedFS)(nil)
-}
-
-func TestMultiFSSatisfiesSearcher(t *testing.T) {
-	var _ ReadOnlyFS = (*multiFS)(nil)
 }
 
 // =============================================================================

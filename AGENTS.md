@@ -16,6 +16,15 @@ Vigo follows an **Onion Architecture** with clear separation of concerns:
 
 For detailed API documentation, use: `go doc github.com/veypi/vigo.X`
 
+## Documentation Layout
+
+Unified across the ivec repos: `README.md` / `CHANGELOG.md` / `AGENTS.md` at the root,
+everything else under `docs/` with [docs/index.md](docs/index.md) as the map and
+`architecture/` / `reference/` / `guides/` / `development/` as the only categories.
+Design truth lives in `docs/architecture/overview.md`; completed changes go to the root
+CHANGELOG (versions are git tags), future plans only to `docs/development/todo.md`.
+contrib documentation stays next to its module.
+
 ---
 
 ## 1. Request Pipeline
@@ -340,3 +349,16 @@ func Init() error {
     return nil
 }
 ```
+
+## Branching & Release
+
+- `main` is the trunk (stable line); `dev` is the development branch. Day-to-day work happens on `dev`;
+  `main` takes no direct commits.
+- Release flow:
+  1. Get the tests green on `dev` (`go build ./... && go test ./...`)
+  2. Update the CHANGELOG version section and any affected docs
+  3. Commit and push `dev`
+  4. Merge `dev` into `main`
+  5. Tag the release on `main` and publish it (version lives in `x.go`'s `version`)
+  6. Switch back to `dev`
+- Never force-push or delete `main` / `dev`; a published tag is never rewritten.

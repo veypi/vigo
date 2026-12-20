@@ -90,6 +90,27 @@ func TestLoadCfgExplicitZeroValues(t *testing.T) {
 	}
 }
 
+func TestApplyCfgOverlaysExistingValues(t *testing.T) {
+	nested := &fileNested{Port: 9000, Label: "base-label"}
+	cfg := &fileOptions{
+		Name: "base-name", Enabled: false, Count: 42, Small: 7,
+		Names: []string{"base"}, Labels: map[string]int{"base": 1}, Nested: nested,
+	}
+	path := writeConfig(t, ".yaml", "name: overlay-name\ncount: 0\nnested: {port: 0}\n")
+	if issues := ApplyCfg(path, cfg); len(issues) != 0 {
+		t.Fatal(issues)
+	}
+	if cfg.Name != "overlay-name" || cfg.Count != 0 {
+		t.Fatalf("overlay not applied: %+v", cfg)
+	}
+	if cfg.Enabled || cfg.Small != 7 || !reflect.DeepEqual(cfg.Names, []string{"base"}) || !reflect.DeepEqual(cfg.Labels, map[string]int{"base": 1}) {
+		t.Fatalf("overlay reset unrelated fields: %+v", cfg)
+	}
+	if cfg.Nested != nested || nested.Port != 0 || nested.Label != "base-label" {
+		t.Fatalf("nested overlay reset defaults or replaced pointer: %+v", cfg.Nested)
+	}
+}
+
 func TestLoadCfgBrokenFileAndMissingFile(t *testing.T) {
 	for _, tc := range []struct{ ext, body string }{
 		{".yaml", "name: applied?\n[broken"}, {".yaml", "[a, b]"}, {".yaml", "text"}, {".yaml", ""},

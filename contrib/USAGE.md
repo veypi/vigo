@@ -208,38 +208,38 @@ import "github.com/veypi/vigo/contrib/proxy"
 r.Any("/api/{path:*}", proxy.ProxyTo("http://backend:8080"))
 ```
 
-## ufs - 联合文件系统
+## static - 静态资源服务
+
+标准 `http.Handler`，输入标准 `fs.FS`，只读：GET/HEAD（Range、条件请求）、内容寻址 ETag/304、SPA 回退、目录 JSON 列表与可选搜索。用户可写文件用 vfs，不走本包。
 
 ```go
-import "github.com/veypi/vigo/contrib/ufs"
+import (
+    "io/fs"
+    "net/http"
+    "os"
 
-// 本地可写文件系统
-localFS, err := ufs.NewLocalFS("./data")
-
-// 嵌入只读文件系统
-embedFS, err := ufs.NewEmbedFS(myEmbedFS, "static")
-
-// 多层联合文件系统 (只读，按优先级搜索)
-multiFS := ufs.NewMultiFS(
-    localFS,    // 第一层
-    embedFS,    // 第二层
+    "github.com/veypi/vigo"
+    "github.com/veypi/vigo/static"
 )
 
-// HTTP Handler (支持 ETag/Last-Modified/304 缓存)
-handler := ufs.NewHandler(multiFS)
+// 嵌入目录 / 本地目录 / 多层联合（只读，按优先级，先命中者胜）
+ui, _ := fs.Sub(embedFS, "ui")
+assets := static.NewMultiFS(os.DirFS("./dist"), ui)
 
-// SPA 回退 (浏览器导航的目录/缺失路径返回壳；raw 请求仍目录 JSON/404，
-// 文件任意客户端直出——同一 URL 可同址做页面 + 数据 API)
-handler := ufs.NewHandler(embedFS,
-    ufs.WithSpa("index.html", nil), // content=nil 表示从 FS 读取文件
-)
+// 挂到 router：handler 看到的是相对挂载点的路径
+// （MountHandler 按 router.String() 剥离前缀，挂载点可在 Extend 之后才确定）
+router.Get("/{path:*}", vigo.MountHandler(router, static.NewHandler(ui,
+    // SPA 回退：浏览器导航的目录/缺失路径返回壳；raw 请求仍目录 JSON/404，
+    // 文件任意客户端直出——同一 URL 可同址做页面 + 数据 API
+    static.WithSPA("root.html", nil, nil), // content=nil 表示从 FS 读取文件
+    static.WithCacheControl("public, max-age=3600"),
+    static.WithMaxDepth(3),                // 0（默认）禁止目录列表
+    static.WithSearch(true),               // ?glob=**/*.md&pattern=…
+)))
 
-// 自定义配置
-handler := ufs.NewHandler(embedFS,
-    ufs.WithCacheControl("public, max-age=3600"),
-    ufs.WithMaxDepth(3),
-    ufs.WithAllowSearch(true),
-)
+// 已有标准 http.Handler（如 vfs 文件 API）：vigo.Handler 原样透传，
+// 路径映射用 http.StripPrefix 组合，认证/权限在外层中间件做
+router.Any("/fs/cloud/**", auth, vigo.Handler(http.StripPrefix("/fs/cloud", files)))
 ```
 
 ## doc - 文档文件系统

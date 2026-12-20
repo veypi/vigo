@@ -65,11 +65,12 @@ func SnakeToCamel(input string) string {
 // 2. 如果前面是小写字母，连续大写视为新单词（如 aABC -> a_abc）
 // 3. 如果后面是小写字母，除最后一个字母外视为一个单词（如 ABCd -> ab_cd）
 // 例如：
-//   CamelToSnake("CamelToSnake") => "camel_to_snake"
-//   CamelToSnake("APIKey") => "api_key"
-//   CamelToSnake("AbcID") => "abc_id"
-//   CamelToSnake("caseID") => "case_id"
-//   CamelToSnake("ABCDef") => "abc_def"
+//
+//	CamelToSnake("CamelToSnake") => "camel_to_snake"
+//	CamelToSnake("APIKey") => "api_key"
+//	CamelToSnake("AbcID") => "abc_id"
+//	CamelToSnake("caseID") => "case_id"
+//	CamelToSnake("ABCDef") => "abc_def"
 func CamelToSnake(input string) string {
 	if input == "" {
 		return ""
@@ -111,4 +112,3 @@ func CamelToSnake(input string) string {
 
 	return string(result)
 }
-

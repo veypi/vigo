@@ -12,6 +12,7 @@ import (
 	"strconv"
 
 	"github.com/veypi/vigo"
+	"github.com/veypi/vigo/logv"
 )
 
 func JsonResponse(x *vigo.X, data any) error {
@@ -42,28 +43,27 @@ func JsonResponse(x *vigo.X, data any) error {
 }
 
 func JsonErrorResponse(x *vigo.X, err error) error {
-	code := 400
+	code := 50000
+	status := 500
+	message := vigo.ErrInternalServer.Message
 	var e *vigo.Error
 	// errors.As 解开 fmt.Errorf 等包装链，避免包装后丢失 vigo.Error 的 code
 	if errors.As(err, &e) {
 		code = e.Code
-		if code > 999 {
-			code, _ = strconv.Atoi(strconv.Itoa(code)[:3])
+		status = code
+		message = e.Message
+		if status > 999 {
+			status, _ = strconv.Atoi(strconv.Itoa(status)[:3])
 		}
-		if x.Header().Get("Content-Type") == "" {
-			x.Header().Set("Content-Type", "application/json; charset=utf-8")
-		}
-		x.WriteHeader(code)
-		resp := map[string]any{"code": e.Code, "message": e.Message}
-		b, _ := json.Marshal(resp)
-		_, err := x.Write(b)
-		return err
+	}
+	if status >= 500 {
+		logv.Error().Err(err).Str("method", x.Request.Method).Str("path", x.Request.URL.Path).Int("code", code).Msg("request failed")
 	}
 	if x.Header().Get("Content-Type") == "" {
 		x.Header().Set("Content-Type", "application/json; charset=utf-8")
 	}
-	x.WriteHeader(code)
-	resp := map[string]any{"code": code, "message": err.Error()}
+	x.WriteHeader(status)
+	resp := map[string]any{"code": code, "message": message}
 	b, _ := json.Marshal(resp)
 	_, err = x.Write(b)
 	return err

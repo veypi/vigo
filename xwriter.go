@@ -132,6 +132,12 @@ func (x *X) File(path string) error {
 	return nil
 }
 
+// Unwrap returns the underlying writer so http.ResponseController can reach
+// optional interfaces (deadlines, hijack) that X itself does not implement.
+func (x *X) Unwrap() http.ResponseWriter {
+	return x.writer
+}
+
 func (x *X) Flush() {
 	flusher, ok := x.writer.(http.Flusher)
 	if !ok {

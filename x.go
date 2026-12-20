@@ -48,18 +48,19 @@ func (p PathParams) Try(key string) (string, bool) {
 
 // X is the context for the request
 type X struct {
-	writer      http.ResponseWriter
-	Request     *http.Request
-	PathParams  PathParams
-	routeVars   map[string]any // 路由级共享变量（只读）
-	vars        map[string]any // 请求级会话变量
-	fcs         []any
-	fcsInfo     []*HandlerInfo
-	fid         int
-	PipeValue   any
-	wroteHeader bool
-	statusCode  int
-	maxMemory   int64
+	writer       http.ResponseWriter
+	Request      *http.Request
+	PathParams   PathParams
+	matchedRoute *route
+	routeVars    map[string]any // 路由级共享变量（只读）
+	vars         map[string]any // 请求级会话变量
+	fcs          []any
+	fcsInfo      []*HandlerInfo
+	fid          int
+	PipeValue    any
+	wroteHeader  bool
+	statusCode   int
+	maxMemory    int64
 }
 
 var _ http.ResponseWriter = &X{}
@@ -203,6 +204,7 @@ func release(x *X) {
 		x.PathParams[i] = Param{}
 	}
 	x.PathParams = x.PathParams[:0]
+	x.matchedRoute = nil
 	x.Request = nil
 	x.writer = nil
 	// 清理请求级变量，复用 map 容量
