@@ -236,6 +236,70 @@ func TestDefaultCacheControl(t *testing.T) {
 	}
 }
 
+func TestCacheControlFunc(t *testing.T) {
+	const immutable = "public, max-age=31536000, immutable"
+	policy := func(r *http.Request) string {
+		if !IsRawRequest(r) {
+			return "no-cache"
+		}
+		if r.URL.Query().Get("__v") == "v1" {
+			return immutable
+		}
+		return ""
+	}
+	h := NewHandler(
+		siteFS(),
+		WithCacheControl("no-store"),
+		WithCacheControlFunc(policy),
+		WithSPA("root.html", []byte("shell"), nil),
+		WithSPACacheControl("no-cache"),
+	)
+
+	versioned := do(h, http.MethodGet, "/assets/app.js?__v=v1", nil)
+	if got := versioned.Header().Get("Cache-Control"); got != immutable {
+		t.Fatalf("versioned Cache-Control = %q", got)
+	}
+	etag := versioned.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("versioned response missing ETag")
+	}
+
+	head := do(h, http.MethodHead, "/assets/app.js?__v=v1", nil)
+	if head.Code != http.StatusOK || head.Body.Len() != 0 || head.Header().Get("Cache-Control") != immutable {
+		t.Errorf("versioned HEAD = %d body=%d Cache-Control=%q", head.Code, head.Body.Len(), head.Header().Get("Cache-Control"))
+	}
+
+	revalidated := do(h, http.MethodGet, "/assets/app.js?__v=v1", map[string]string{"If-None-Match": etag})
+	if revalidated.Code != http.StatusNotModified {
+		t.Fatalf("versioned revalidation = %d, want 304", revalidated.Code)
+	}
+	if got := revalidated.Header().Get("Cache-Control"); got != immutable {
+		t.Errorf("304 Cache-Control = %q", got)
+	}
+	if got := revalidated.Header().Get("ETag"); got != etag {
+		t.Errorf("304 ETag = %q, want %q", got, etag)
+	}
+
+	if got := do(h, http.MethodGet, "/assets/app.js?__v=old", nil).Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("empty policy result must use fallback, got %q", got)
+	}
+
+	shell := do(h, http.MethodGet, "/missing?__v=v1", map[string]string{"Accept": browserAccept})
+	if shell.Code != http.StatusOK || shell.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("SPA = %d Cache-Control=%q", shell.Code, shell.Header().Get("Cache-Control"))
+	}
+	shell304 := do(h, http.MethodGet, "/missing?__v=v1", map[string]string{
+		"Accept": browserAccept, "If-None-Match": shell.Header().Get("ETag"),
+	})
+	if shell304.Code != http.StatusNotModified || shell304.Header().Get("Cache-Control") != "no-cache" || shell304.Header().Get("ETag") == "" {
+		t.Errorf("SPA 304 = %d headers=%v", shell304.Code, shell304.Header())
+	}
+	rawDir := do(h, http.MethodGet, "/assets?__v=v1", nil)
+	if rawDir.Code != http.StatusOK || rawDir.Body.String() != "shell" || rawDir.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("raw directory SPA = %d body=%q Cache-Control=%q", rawDir.Code, rawDir.Body.String(), rawDir.Header().Get("Cache-Control"))
+	}
+}
+
 // TestNotModifiedZeroMtime 零 mtime 下 If-Modified-Since 不得恒 304；
 // If-None-Match 仍照常命中。
 func TestNotModifiedZeroMtime(t *testing.T) {

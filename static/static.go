@@ -44,10 +44,12 @@ type Option func(*Handler)
 type Handler struct {
 	fsys fs.FS
 
-	cacheControl string
-	etagCache    map[string]string
-	maxDepth     int
-	allowSearch  bool
+	cacheControl     string
+	cacheControlFunc func(*http.Request) string
+	spaCacheControl  string
+	etagCache        map[string]string
+	maxDepth         int
+	allowSearch      bool
 
 	spaCfg  *spaConfig
 	spaOnce sync.Once
@@ -76,6 +78,27 @@ func NewHandler(fsys fs.FS, opts ...Option) http.Handler {
 // WithCacheControl overrides the Cache-Control header.
 func WithCacheControl(v string) Option {
 	return func(h *Handler) { h.cacheControl = v }
+}
+
+// WithCacheControlFunc selects Cache-Control per request. It takes precedence
+// over WithCacheControl; an empty return value falls back to that default.
+func WithCacheControlFunc(fn func(*http.Request) string) Option {
+	return func(h *Handler) { h.cacheControlFunc = fn }
+}
+
+func (h *Handler) cachePolicy(r *http.Request) string {
+	if h.cacheControlFunc != nil {
+		if value := h.cacheControlFunc(r); value != "" {
+			return value
+		}
+	}
+	return h.cacheControl
+}
+
+// WithSPACacheControl overrides the policy for every SPA shell response,
+// including raw directory requests that resolve to the shell.
+func WithSPACacheControl(v string) Option {
+	return func(h *Handler) { h.spaCacheControl = v }
 }
 
 // WithETagCache injects precomputed ETags keyed by fs path ("a/b.js", "." for
@@ -207,11 +230,11 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, head bool) {
 		return
 	}
 	etag := h.etag(name, info)
+	setCacheHeaders(w, etag, info.ModTime(), h.cachePolicy(r))
 	if notModified(r, etag, info.ModTime()) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	setCacheHeaders(w, etag, info.ModTime(), h.cacheControl)
 	// ServeContent handles Range, Content-Type, Content-Length and HEAD.
 	http.ServeContent(w, r, info.Name(), info.ModTime(), rs)
 }
@@ -421,6 +444,11 @@ func resolveSPALazy(spa *spaFile) {
 func (h *Handler) serveSPA(w http.ResponseWriter, r *http.Request, head bool) {
 	spa := h.spa
 	resolveSPALazy(spa)
+	cacheControl := h.spaCacheControl
+	if cacheControl == "" {
+		cacheControl = h.cachePolicy(r)
+	}
+	setCacheHeaders(w, spa.etag, spa.modTime, cacheControl)
 	if notModified(r, spa.etag, spa.modTime) {
 		w.WriteHeader(http.StatusNotModified)
 		return
@@ -429,7 +457,6 @@ func (h *Handler) serveSPA(w http.ResponseWriter, r *http.Request, head bool) {
 	if head {
 		w.Header().Set("Content-Length", strconv.Itoa(len(spa.content)))
 	}
-	setCacheHeaders(w, spa.etag, spa.modTime, h.cacheControl)
 	w.WriteHeader(http.StatusOK)
 	if !head {
 		w.Write(spa.content)

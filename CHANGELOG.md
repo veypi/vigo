@@ -3,6 +3,10 @@
 版本以 git tag（`vX.Y.Z`）为准，遵循 SemVer。本文只记录已完成变更，未来计划写入
 [docs/development/todo.md](docs/development/todo.md)。v0.8.2 之前的历史见 git 记录。
 
+## 未发布
+
+- **static 缓存策略与 304 缓存头**：新增 `WithCacheControlFunc`（按请求选择 Cache-Control，返回空回退 `WithCacheControl` 默认）与 `WithSPACacheControl`（SPA 壳响应独立策略，含解析到壳的目录请求）；`read` 与 `serveSPA` 在条件请求判断前写入缓存头，304 响应与普通响应一样带 `Cache-Control` 与 `ETag`，HEAD 与 GET 一致。
+
 ## v0.9.1 — 2026-12-19
 
 - **修复 `MountHandler` 前缀误判**：自动按 path remainder 推导挂载前缀仅限 router 根部的命名 catch-all；普通 `{path}` 与带静态前缀的 catch-all 回退 router mount prefix，不再多剥一层。请求上下文记录实际匹配节点，补两种回归及 shared router 覆盖。
