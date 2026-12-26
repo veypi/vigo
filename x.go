@@ -23,7 +23,7 @@ import (
 // tick 边界、daemon 返回即放），修周期跳拍 / one-time done 顺序 / daemon 重启回归。
 // v0.8.0：contrib/event 的 TaskFunc 签名变更为 func(ctx context.Context) error
 // （破坏性），分布式锁改用 token 归属 + 续约。
-const version = "v0.8.1"
+const version = "v0.9.2"
 
 type Param struct {
 	Key   string

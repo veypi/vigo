@@ -3,7 +3,7 @@
 版本以 git tag（`vX.Y.Z`）为准，遵循 SemVer。本文只记录已完成变更，未来计划写入
 [docs/development/todo.md](docs/development/todo.md)。v0.8.2 之前的历史见 git 记录。
 
-## 未发布
+## v0.9.2 — 2026-12-27
 
 - **static 缓存策略与 304 缓存头**：新增 `WithCacheControlFunc`（按请求选择 Cache-Control，返回空回退 `WithCacheControl` 默认）与 `WithSPACacheControl`（SPA 壳响应独立策略，含解析到壳的目录请求）；`read` 与 `serveSPA` 在条件请求判断前写入缓存头，304 响应与普通响应一样带 `Cache-Control` 与 `ETag`，HEAD 与 GET 一致。
 
